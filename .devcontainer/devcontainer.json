@@ -1,0 +1,16 @@
+{
+  "name": "m68k-test",
+  "image": "mcr.microsoft.com/devcontainers/base:ubuntu",
+
+  "customizations": {
+    "codespaces": {
+      "repositories": {
+        "pappadf/m68k-sail": {
+          "permissions": { "contents": "read" }
+        }
+      }
+    }
+  },
+
+  "postCreateCommand": "git submodule update --init --recursive && sudo apt-get update -qq && sudo apt-get install -y libgmp-dev zlib1g-dev z3"
+}

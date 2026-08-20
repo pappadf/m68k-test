@@ -1,0 +1,84 @@
+name: Vector disagreement
+description: Your emulator disagrees with a vector
+labels: ["disagreement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        A disagreement is one of two useful things — a bug in your emulator, or
+        a bug in the model — and both are worth having. The model has never
+        been compared with real silicon, so the second is entirely possible.
+
+        Everything below except the last two fields is copy-and-paste from the
+        file and from your runner's output.
+  - type: input
+    id: file
+    attributes:
+      label: File and vector name
+      description: e.g. `vectors/smoke/68000/divu.json.gz`, vector `divu 0002`
+    validations:
+      required: true
+  - type: input
+    id: opcode
+    attributes:
+      label: opcode
+      description: The vector's `opcode` field, e.g. `80EE7BC1`
+    validations:
+      required: true
+  - type: input
+    id: machine
+    attributes:
+      label: provenance.machine
+      description: e.g. `68000 / none`
+    validations:
+      required: true
+  - type: input
+    id: model
+    attributes:
+      label: provenance.model.commit
+      description: Which model revision you are disagreeing with
+    validations:
+      required: true
+  - type: textarea
+    id: choices
+    attributes:
+      label: provenance.choices
+      description: >
+        The file's `choices` object. A disagreement about one of the model's
+        open questions is a different conversation from a disagreement about
+        an instruction, and this is what tells them apart.
+  - type: textarea
+    id: difference
+    attributes:
+      label: What differs
+      description: >
+        The element name in the flat vocabulary of spec/FORMAT.md §3.1 —
+        `sr.c`, not "the carry flag" — with the expected and observed values.
+      placeholder: |
+        first     sr.v expected 0x1 observed 0x0
+        differing 1 element(s)
+    validations:
+      required: true
+  - type: input
+    id: seed
+    attributes:
+      label: Seed and replay index
+      description: If your runner randomizes, so the failure can be reproduced
+  - type: textarea
+    id: why
+    attributes:
+      label: What your emulator does, and why you think it is right
+      description: >
+        This is the field that matters. The model is written from Motorola's
+        manuals and every semantic statement in it carries a citation; if you
+        can point at the page it got wrong, the fix is quick.
+    validations:
+      required: true
+  - type: checkboxes
+    id: hardware
+    attributes:
+      label: Hardware
+      options:
+        - label: >
+            This is a measurement from real 68000-family silicon, not an
+            emulator result.

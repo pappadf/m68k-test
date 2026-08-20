@@ -1,0 +1,81 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # Everything that needs neither Sail nor a built model.  Runs on every
+  # commit and is what a contributor should be able to reproduce in
+  # seconds.
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Schema, validator self-test, and every vector file
+        run: make lint
+      - name: Generator unit tests
+        run: make unittest
+
+  # The reference runner, and the model-free dry run over the real tier.
+  # Includes the negative control: an injected fault MUST be reported, or
+  # a green dry run would mean nothing.
+  runner:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: zlib
+        run: sudo apt-get update -qq && sudo apt-get install -y zlib1g-dev
+      - name: Build the reference runner
+        run: make runner
+      - name: Dry run over the smoke tier, with the negative control
+        run: make dryrun
+
+  # The round trip.  Builds the pinned model, links the harness, and
+  # replays the whole smoke tier back through it with every unlisted
+  # element randomized — twice, by two independently written replayers in
+  # two languages.
+  roundtrip:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y libgmp-dev zlib1g-dev z3
+      - name: Sail 0.20.2
+        run: |
+          curl -sL -o sail.tar.gz \
+            https://github.com/rems-project/sail/releases/download/0.20.2-binary/sail-Linux-x86_64.tar.gz
+          sudo mkdir -p /opt/sail
+          sudo tar xzf sail.tar.gz -C /opt/sail --strip-components=1
+          echo /opt/sail/bin >> "$GITHUB_PATH"
+      - name: The submodule pointer must be clean and match
+        run: make check-pin
+      - name: Every file must name the pinned model commit
+        run: make check-provenance
+      - name: Build the model and the harness
+        run: make harness
+      - name: Build the reference runner
+        run: make runner
+      - name: Round trip through the model (C runner)
+        run: make test
+      - name: Round trip again (second replayer, Python)
+        run: make replay
+      - name: Fresh random seed, more replays
+        run: make selfcheck

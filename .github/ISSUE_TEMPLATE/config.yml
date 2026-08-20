@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: A bug in the model itself
+    url: https://github.com/pappadf/m68k-sail/issues
+    about: >
+      If the disagreement is about what the 68000 family does rather than about
+      these vectors, it belongs upstream — that is where the semantics and the
+      manual citations live.

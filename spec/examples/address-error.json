@@ -1,0 +1,42 @@
+{
+  "format": "1.0",
+  "provenance": {
+    "generator": {
+      "repo": "m68k-test",
+      "commit": "cbff45a66a0cec006d5983ed262563d0296f5313",
+      "version": "0.1.0"
+    },
+    "model": {
+      "repo": "m68k-sail",
+      "commit": "bdf24ed6f6b03982fb538ffcceddeb03cea07ae4"
+    },
+    "machine": {
+      "cpu": "68000",
+      "fpu": "none"
+    },
+    "choices": {
+      "0x0000": "0x00000001",
+      "0x0001": "0x00000001",
+      "0x0002": "0x00000001",
+      "0x0003": "0x00000001",
+      "0x0004": "0x00000001",
+      "0x0005": "0x00000000",
+      "0x0006": "0x00000000",
+      "0x0007": "0x0000001F",
+      "0x0008": "0x00000020"
+    },
+    "seed": "0x0000000000000000",
+    "generated": "2026-08-20T18:19:42Z",
+    "mem_window": {
+      "base": "0x00000000",
+      "size": "0x00010000"
+    },
+    "tier": "smoke",
+    "normative": true,
+    "instruction": "clr",
+    "count": 1
+  },
+  "vectors": [
+    {"name":"clr 0001","opcode":"42AA7BC1","asm":"clr.l 0x7bc1(a2)","initial":{"pc":"0x00001000","a":{"2":"0x00003E00"},"isp":"0x00008000","sr":{"t":"0x0","s":"0x1","i":"0x7","x":"0x0"},"mem":[{"addr":"0x0000000C","bytes":"0000080C"}]},"final":{"pc":"0x0000080C","isp":"0x00007FF2","sr":{"n":"0x0","z":"0x1","v":"0x0","c":"0x0"},"mem":[{"addr":"0x00007FF2","bytes":"00050000B9C142AA270400001004"}]},"reads":["sr.x","a2","isp","mem:0x0000000C+4"],"writes":["pc","sr.n","sr.z","sr.v","sr.c","isp","mem:0x00007FF2+14"],"undefined":[],"accesses":[{"kind":"write","addr":"0x00007FFC","width":4},{"kind":"write","addr":"0x00007FFA","width":2},{"kind":"write","addr":"0x00007FF8","width":2},{"kind":"write","addr":"0x00007FF4","width":4},{"kind":"write","addr":"0x00007FF2","width":2},{"kind":"read","addr":"0x0000000C","width":4}],"exception":{"vector":3,"name":"address-error","pc_after":"0x0000080C"},"flags":{"stopped":false,"halted":false}}
+  ]
+}

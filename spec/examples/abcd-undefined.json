@@ -1,0 +1,42 @@
+{
+  "format": "1.0",
+  "provenance": {
+    "generator": {
+      "repo": "m68k-test",
+      "commit": "cbff45a66a0cec006d5983ed262563d0296f5313",
+      "version": "0.1.0"
+    },
+    "model": {
+      "repo": "m68k-sail",
+      "commit": "bdf24ed6f6b03982fb538ffcceddeb03cea07ae4"
+    },
+    "machine": {
+      "cpu": "68000",
+      "fpu": "none"
+    },
+    "choices": {
+      "0x0000": "0x00000001",
+      "0x0001": "0x00000001",
+      "0x0002": "0x00000001",
+      "0x0003": "0x00000001",
+      "0x0004": "0x00000001",
+      "0x0005": "0x00000000",
+      "0x0006": "0x00000000",
+      "0x0007": "0x0000001F",
+      "0x0008": "0x00000020"
+    },
+    "seed": "0x0000000000000000",
+    "generated": "2026-08-20T18:18:45Z",
+    "mem_window": {
+      "base": "0x00000000",
+      "size": "0x00010000"
+    },
+    "tier": "smoke",
+    "normative": true,
+    "instruction": "abcd",
+    "count": 1
+  },
+  "vectors": [
+    {"name":"abcd 0000","opcode":"CD07","asm":"abcd d7,d6","initial":{"pc":"0x00001000","d":{"6":"0xDEADBEEF","7":"0x6D3446A1"},"sr":{"t":"0x0","s":"0x1","i":"0x7","x":"0x1"}},"final":{"pc":"0x00001002","d":{"6":"0xDEADBEF7"},"sr":{"x":"0x1","z":"0x0","c":"0x1"}},"reads":["sr.x","d6","d7"],"writes":["pc","sr.x","sr.n","sr.z","sr.v","sr.c","d6"],"undefined":["sr.n","sr.v"],"accesses":[],"exception":null,"flags":{"stopped":false,"halted":false}}
+  ]
+}

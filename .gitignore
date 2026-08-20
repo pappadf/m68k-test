@@ -1,0 +1,10 @@
+build/
+*.o
+*.pyc
+__pycache__/
+harness/m68k-harness
+runners/reference/m68k-runner
+# Release-only tiers never enter git history (.github/scripts/check-large-files.py)
+vectors/full/
+vectors/mmu/
+vectors/soak/

@@ -1,0 +1,42 @@
+{
+  "format": "1.0",
+  "provenance": {
+    "generator": {
+      "repo": "m68k-test",
+      "commit": "cbff45a66a0cec006d5983ed262563d0296f5313",
+      "version": "0.1.0"
+    },
+    "model": {
+      "repo": "m68k-sail",
+      "commit": "bdf24ed6f6b03982fb538ffcceddeb03cea07ae4"
+    },
+    "machine": {
+      "cpu": "68000",
+      "fpu": "none"
+    },
+    "choices": {
+      "0x0000": "0x00000001",
+      "0x0001": "0x00000001",
+      "0x0002": "0x00000001",
+      "0x0003": "0x00000001",
+      "0x0004": "0x00000001",
+      "0x0005": "0x00000000",
+      "0x0006": "0x00000000",
+      "0x0007": "0x0000001F",
+      "0x0008": "0x00000020"
+    },
+    "seed": "0x0000000000000000",
+    "generated": "2026-08-20T18:18:46Z",
+    "mem_window": {
+      "base": "0x00000000",
+      "size": "0x00010000"
+    },
+    "tier": "smoke",
+    "normative": true,
+    "instruction": "add",
+    "count": 1
+  },
+  "vectors": [
+    {"name":"add 0000","opcode":"D400","asm":"add.b d0,d2","initial":{"pc":"0x00001000","d":{"0":"0x20"},"sr":{"t":"0x0","s":"0x1","i":"0x7"}},"final":{"pc":"0x00001002","d":{"2":"0x00AA0020"},"sr":{"x":"0x0","n":"0x0","z":"0x0","v":"0x0","c":"0x0"}},"reads":["d0","d2"],"writes":["pc","sr.x","sr.n","sr.z","sr.v","sr.c","d2"],"undefined":[],"accesses":[],"exception":null,"flags":{"stopped":false,"halted":false}}
+  ]
+}
