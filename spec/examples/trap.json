@@ -3,7 +3,7 @@
   "provenance": {
     "generator": {
       "repo": "m68k-test",
-      "commit": "cbff45a66a0cec006d5983ed262563d0296f5313",
+      "commit": "015f268264ae332128f5863c443be74f66faa9d4",
       "version": "0.1.0"
     },
     "model": {
@@ -26,7 +26,7 @@
       "0x0008": "0x00000020"
     },
     "seed": "0x0000000000000000",
-    "generated": "2026-08-20T18:22:20Z",
+    "generated": "2026-08-20T19:32:44Z",
     "mem_window": {
       "base": "0x00000000",
       "size": "0x00010000"
