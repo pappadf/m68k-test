@@ -51,6 +51,11 @@ jobs:
       - uses: actions/checkout@v4
         with:
           submodules: recursive
+          # Full history: check-provenance verifies that the commit a
+          # vector names actually contains the generator, and a shallow
+          # clone has only the tip, so the commit it wants to inspect is
+          # simply absent.
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'

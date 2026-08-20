@@ -41,6 +41,23 @@ def pinned_commit() -> str | None:
     return parts[2] if len(parts) >= 3 else None
 
 
+def have_commit(commit: str) -> bool:
+    """Is that commit object in this clone at all?
+
+    A shallow clone — which is what `actions/checkout` makes by default —
+    contains only the tip, so an older commit is simply absent. Absent
+    is not the same as "does not contain the generator", and conflating
+    the two failed CI on a repository where everything was correct.
+    """
+    try:
+        subprocess.check_output(["git", "-C", str(ROOT), "cat-file", "-e",
+                                 f"{commit}^{{commit}}"],
+                                stderr=subprocess.DEVNULL)
+        return True
+    except subprocess.CalledProcessError:
+        return False
+
+
 def generator_present_in(commit: str) -> bool:
     """Does that commit contain the generator that claims to have run?"""
     try:
@@ -69,6 +86,7 @@ def main() -> int:
 
     problems = []
     generator_problems: set[str] = set()
+    unreachable: set[str] = set()
     for path in files:
         opener = gzip.open if path.suffix == ".gz" else open
         with opener(path, "rt", encoding="utf-8") as fh:
@@ -83,15 +101,23 @@ def main() -> int:
             problems.append(f"{path.relative_to(ROOT)}: machine.cpu is {cpu} but "
                             f"the file is in {path.parent.name}/")
         gen = prov.get("generator", {})
+        claimed = gen.get("commit", "")
         if gen.get("dirty"):
             generator_problems.add(
                 "built from an uncommitted tree (generator.dirty)")
-        elif not generator_present_in(gen.get("commit", "")):
+        elif not have_commit(claimed):
+            unreachable.add(claimed)
+        elif not generator_present_in(claimed):
             generator_problems.add(
-                f"names generator commit {gen.get('commit')}, which does not "
+                f"names generator commit {claimed}, which does not "
                 f"contain generator/generate.py")
     for p in problems[:40]:
         print(p)
+    for c in sorted(unreachable):
+        print(f"NOTE: generator commit {c} is not in this clone, so whether it "
+              f"contains the generator could not be checked.")
+        print("  A shallow clone has only the tip. Use fetch-depth: 0 to make "
+              "this check meaningful.")
     for p in sorted(generator_problems):
         print(f"every vector {p}")
         print("  Commit the generator first, then regenerate, then commit the")

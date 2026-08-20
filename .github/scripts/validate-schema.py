@@ -48,6 +48,25 @@ def walk(doc, schema, where: str, root: dict, problems: list[str]) -> None:
     if "$ref" in schema:
         return
     t = schema.get("type")
+    if isinstance(t, list):
+        # A union of types: accept if any branch would accept.
+        for one in t:
+            trial: list[str] = []
+            walk(doc, {**schema, "type": one}, where, root, trial)
+            if not trial:
+                return
+        problems.append(f"{where}: no type in {t} matched")
+        return
+    if t == "null":
+        # Load-bearing, and its absence was a real bug: the `exception`
+        # key is `oneOf` null-or-object, and a walker that silently
+        # accepts anything for "null" matches *both* branches for every
+        # exception-taking vector.  It reported 148 perfectly good files
+        # as malformed, and only in CI — because the machine that wrote
+        # it had `jsonschema` installed and never ran this path.
+        if doc is not None:
+            problems.append(f"{where}: expected null")
+        return
     if "const" in schema and doc != schema["const"]:
         problems.append(f"{where}: expected {schema['const']!r}")
         return
@@ -122,11 +141,19 @@ def main() -> int:
         import jsonschema
         jsonschema.Draft202012Validator.check_schema(schema)
         validator = jsonschema.Draft202012Validator(schema)
-        mode = "jsonschema"
     except ImportError:
         validator = None
-        mode = "built-in structural walk (jsonschema not installed)"
-    print(f"schema OK; validating with {mode}")
+
+    # The built-in walk runs *always*, even when `jsonschema` is present.
+    # It is the engine CI actually used, and letting it run only where
+    # the library was missing meant it was never exercised by the person
+    # writing it: it shipped unable to understand `"type": "null"`, and
+    # said so for the first time on a machine nobody was watching.
+    # Running both everywhere also makes them a second opinion on each
+    # other, which is the same reason this repository has two replayers.
+    print("schema OK; validating with the built-in structural walk"
+          + (" and with jsonschema" if validator else ""
+             " (jsonschema not installed)"))
 
     files = load_files()
     if not files:
@@ -134,6 +161,7 @@ def main() -> int:
         return 1
 
     bad = 0
+    disagreements: list[str] = []
     for path in files:
         # The deliberately-invalid examples are the *validator's* fixtures
         # (spec/validate.py --selftest), not the schema's; several of them
@@ -149,17 +177,26 @@ def main() -> int:
             bad += 1
             continue
         problems: list[str] = []
+        walk(doc, schema, "$", schema, problems)
+        builtin_only = list(problems)
         if validator:
-            problems = [f"{'.'.join(str(p) for p in e.absolute_path)}: {e.message}"
-                        for e in validator.iter_errors(doc)]
-        else:
-            walk(doc, schema, "$", schema, problems)
+            lib = [f"{'.'.join(str(p) for p in e.absolute_path)}: {e.message}"
+                   for e in validator.iter_errors(doc)]
+            if bool(lib) != bool(builtin_only):
+                disagreements.append(
+                    f"{path}: the two engines disagree — built-in "
+                    f"{'rejects' if builtin_only else 'accepts'}, jsonschema "
+                    f"{'rejects' if lib else 'accepts'}")
+            problems += lib
         for p in problems[:10]:
             print(f"{path}: {p}")
         if problems:
             bad += 1
-    print(f"{len(files)} file(s) checked, {bad} with problems")
-    return 1 if bad else 0
+    for d in disagreements[:10]:
+        print(d)
+    print(f"{len(files)} file(s) checked, {bad} with problems"
+          + (f", {len(disagreements)} engine disagreement(s)" if disagreements else ""))
+    return 1 if bad or disagreements else 0
 
 
 if __name__ == "__main__":

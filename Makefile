@@ -175,8 +175,13 @@ selfcheck: smoke-nonempty $(HARNESS) $(RUNNER_BIN)
 	@echo "reproduce with: make test SEED=$(SEED) REPLAYS=$(REPLAYS)"
 	$(RUNNER_BIN) $(RUNNER_FLAGS) $(SMOKE_DIR)
 
+# Two invocations because `.github` cannot be a Python package — a
+# leading dot is not a legal identifier — so its tests need their own
+# top-level directory.
 unittest:
 	$(PYTHON) -m unittest discover -s generator -t . -p 'test_*.py' -v
+	$(PYTHON) -m unittest discover -s $(SCRIPTS)/tests -t $(SCRIPTS) \
+		-p 'test_*.py' -v
 
 # --- Lint: fast checks, no Sail toolchain, no built model -------------------
 
