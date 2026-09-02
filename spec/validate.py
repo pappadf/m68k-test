@@ -351,11 +351,23 @@ def _vector(vec, where, out: Problems, window, have: set[str], cpu: str) -> None
     if not isinstance(undefined, list):
         out.add(where, "undefined must be an array")
         return
+    undefined_bytes: set[int] = set()
     for flat in undefined:
         if flat in final:
             out.add(where, f"{flat} is in both final and undefined")
         if not MEM_NAME_RE.match(flat) and flat not in have:
             out.add(where, f"undefined names {flat}, not an element of a {cpu}")
+        span = _span_of(flat)
+        if span:
+            undefined_bytes |= set(range(span[0], span[0] + span[1]))
+    # For memory the "not in both" rule holds byte by byte: a final.mem
+    # run may not cover a byte an undefined range names.  An emitter
+    # states the run around the byte instead (FORMAT.md §4.8).
+    for flat in final:
+        span = _span_of(flat)
+        if span and any(b in undefined_bytes for b in range(span[0], span[0] + span[1])):
+            out.add(where, f"final.mem at 0x{span[0]:08X}+{span[1]} covers a "
+                           f"byte that undefined names")
 
     writes = vec.get("writes")
     if isinstance(writes, list):

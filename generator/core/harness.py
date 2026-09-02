@@ -116,6 +116,14 @@ class Harness:
                 "Build it with:  make harness   (needs Sail on PATH, e.g. "
                 "export PATH=/opt/sail/bin:$PATH)"
             )
+        self.cpu = cpu
+        self.fpu = fpu
+        self.window = window
+        self.steps = 0
+        self.restarts = 0
+        self._spawn()
+
+    def _spawn(self) -> None:
         self._proc = subprocess.Popen(
             [str(self.binary)],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE,
@@ -139,11 +147,7 @@ class Harness:
         self._stderr_thread = threading.Thread(
             target=self._drain_stderr, daemon=True)
         self._stderr_thread.start()
-        self.cpu = cpu
-        self.fpu = fpu
-        self.window = window
-        self.steps = 0
-        self._send(f"WINDOW 0x{window[0]:08X} 0x{window[1]:08X}")
+        self._send(f"WINDOW 0x{self.window[0]:08X} 0x{self.window[1]:08X}")
         # Reset to the requested member immediately.  The harness starts
         # as a 68000 — it has to start as *something* — and `step` resets
         # before every step, so this looks redundant.  It is not: `dis`
@@ -169,6 +173,24 @@ class Harness:
 
     def __exit__(self, *exc) -> None:
         self.close()
+
+    def alive(self) -> bool:
+        return self._proc.poll() is None
+
+    def restart(self) -> None:
+        """Replace a dead harness process with a fresh one.
+
+        The model can die under a candidate — a Sail runtime failure, or
+        the bignum library aborting on a shift it cannot allocate — and
+        the process takes the pipe with it.  That is one candidate's
+        problem: a caller that counts the candidate and restarts loses
+        one vector, where a caller that gave up would lose the rest of
+        the run.  Every step resets first, so a fresh process is
+        indistinguishable from the old one.
+        """
+        self.close()
+        self.restarts += 1
+        self._spawn()
 
     def close(self) -> None:
         if self._proc.poll() is None:

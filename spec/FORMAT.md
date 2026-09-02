@@ -26,7 +26,7 @@ convenience. Where the two ever disagree, DECISIONS.md §3 wins and this file
 is the bug.
 
 Every claim about family behavior in this document was verified against
-m68k-sail commit `bdf24ed6f6b03982fb538ffcceddeb03cea07ae4`
+m68k-sail commit `21d46b9446426b5acf46849f8041ba7a4a19af27`
 (`model/state.sail`, `model/mem.sail`, `model/step.sail`,
 `model/exceptions.sail`, `model/api.sail`, `model/choices.sail`).
 
@@ -487,7 +487,17 @@ define. Entries are flat names at whatever granularity the vocabulary offers:
 Rules:
 
 - An element MUST NOT appear in both `undefined` and `final`. Stating a value
-  and stating that no value is defined are contradictory.
+  and stating that no value is defined are contradictory. For memory the
+  rule holds **byte by byte**: no byte named by an `undefined` range may be
+  covered by a `final.mem` entry. An emitter that has written a run with an
+  undefined byte inside it states the run around that byte, as two entries.
+- **A flag an exception stacks is undefined in the frame too.** The frame
+  carries the SR at the point the exception is taken, after the instruction
+  has set its flags, so a CHK that traps with Z, V and C undefined has
+  stacked its placeholder for them. The generator marks the CCR byte of the
+  stacked SR — `mem:0x00007FF5+1` for a frame at `0x7FF4` — and states the
+  rest of the frame around it. Only the CCR byte is marked; the system byte
+  and the rest of the frame stay checkable.
 - An element in `undefined` **need not** appear in `writes`. This is a
   deliberate departure from powerpc-test's rule, and the reason is the m68k's
   most common shape of undefinedness: where the manual says a condition code
@@ -683,7 +693,7 @@ most valuable single-instruction vectors there is.
 | `model.commit` | 40 lower-case hex | yes | The pinned submodule commit — the exact oracle. |
 | `machine.cpu` | `68000`…`68040` | yes | The family member (§1.1). |
 | `machine.fpu` | `none`, `68881`, `68882`, `68040` | yes | The coprocessor. |
-| `choices` | object, hex id → hex value | yes | The nine run-time-selectable model choices, as the model reported them (§9). |
+| `choices` | object, hex id → hex value | yes | Every run-time-selectable model choice, as the model reported them (§9). The count is the model's, not the format's: a model commit that adds one adds a key. |
 | `seed` | hex string | yes | The generator's RNG seed, so the file can be regenerated bit-identically. |
 | `generated` | RFC 3339 UTC timestamp | yes | |
 | `mem_window.base` / `.size` | hex32 | yes | The window (§7). |
@@ -705,15 +715,21 @@ consumers benefit from seeing what the model does; marking beats hiding.
 
 What goes there:
 
-- **Vectors sensitive to one of the nine run-time model choices.** m68k-sail
+- **Vectors sensitive to one of the run-time model choices.** m68k-sail
   makes the places where two readings of the manuals are both defensible
   selectable at run time (`api_set_choice`): whether a 68000 masks addresses
   to 24 bits, whether it ignores a brief extension word's SCALE field,
   whether MOVEM predecrement writes back the decremented base, what CHK does
-  to Z/V/C, which frame a 020/030 data fault builds, and four version
-  numbers. The generator **screens every candidate** by flipping each choice
-  and re-stepping; a candidate whose outcome moves is not normative. This
-  check has no counterpart in powerpc-test, whose model had no such switch.
+  to Z/V/C, which frame a 020/030 data fault builds, four version numbers,
+  what LINK pushes when its register is A7, which value of An an
+  `adda.l (an)+,an` starts from, whether a write to the FPCR/FPSR keeps the
+  reserved bits, the integer bit of a NaN widened from single or double,
+  and whether a 68040 computes denormalized operands or traps on them. The
+  generator **screens every candidate** by flipping each choice and
+  re-stepping; a candidate whose outcome moves is not normative. This check
+  has no counterpart in powerpc-test, whose model had no such switch. The
+  list is the model's (`model/api.sail`), and `provenance.choices` records
+  it in full, so a file says which questions it was screened against.
 - **Reserved encodings.** The model reports a word whose encoding the manuals
   leave undefined — a nonzero field an instruction's format draws as zeros,
   the 020's reserved I/IS rows — with decode status `R` rather than `O`. What
@@ -802,7 +818,7 @@ Verified against the pinned commit; the first four are m68k-sail's own
 3. **No address translation caches and no cache contents.** PFLUSH and CINV
    are privileged no-ops that change only the control surface. A vector cannot
    test a cache the model does not have.
-4. **Undefined behavior is a placeholder, not a claim** — 29 `TODO(hw)` spots
+4. **Undefined behavior is a placeholder, not a claim** — 38 `TODO(hw)` spots
    in the model. §4.8 and `generator/undefined/REVIEW.md` say which of them
    this format marks.
 5. **The harness halt convention is not architectural.** `trap #15` followed

@@ -154,8 +154,13 @@ class TestHarness(unittest.TestCase):
             h.close()
 
     def test_choices_are_reported(self):
+        # As many as the model says it has, contiguously numbered from
+        # zero: the harness asks api_choice_count rather than holding a
+        # table of its own, so a model that adds one is not silently
+        # screened against fewer.
         choices = self.h.choices()
-        self.assertEqual(sorted(choices), list(range(9)))
+        self.assertEqual(sorted(choices), list(range(len(choices))))
+        self.assertGreaterEqual(len(choices), 14)
 
 
 @unittest.skipUnless(HAVE_HARNESS, REASON)
@@ -225,6 +230,28 @@ class TestAnalysis(unittest.TestCase):
                                 self.h.step(s, bytes.fromhex("7042")),
                                 watch={"d0"})
         self.assertEqual(reads, set())
+
+    def test_a_branch_to_itself_lists_its_flag(self):
+        # `bvs.s` with displacement -2 branches to itself: the taken path
+        # leaves `pc` where it was, so the change-set never mentions it
+        # and the flag that decides the path was invisible to every
+        # probe.  With V set on entry the vector shipped asserting the
+        # taken `pc` and listing no flag at all.
+        s = base_state(sr__v=1)
+        a = analyze(self.h, s, bytes.fromhex("69FE"), seed=3)
+        self.assertTrue(a.ok)
+        self.assertIn("sr.v", a.reads)
+        self.assertIn("pc", a.writes)
+
+    def test_a_loop_whose_paths_share_a_pc_lists_its_flag(self):
+        # `dbne d5,+2` reaches the same `pc` either way and differs only
+        # in whether d5 was decremented — which happens on the path the
+        # baseline (Z clear, condition true) does not take.
+        s = base_state(sr__z=0, d5=5)
+        a = analyze(self.h, s, bytes.fromhex("56CD0002"), seed=3)
+        self.assertTrue(a.ok)
+        self.assertIn("sr.z", a.reads)
+        self.assertIn("d5", a.writes)
 
     def test_addx_reads_the_extend_flag_and_not_the_carry(self):
         s = base_state(d0=1, d1=2)

@@ -65,6 +65,12 @@ static void establish(state_t *st, const vector_t *vec, uint64_t seed,
     evalue r = { rng_next(&rng), 0 };
     if (bits > 64) r.hi = rng_next(&rng) & ((1ULL << (bits - 64)) - 1ULL);
     else if (bits < 64) r.lo &= (1ULL << bits) - 1ULL;
+    /* The FPU control registers' reserved bits stay clear (RUNNING.md
+     * §3.1): FPCR 31-16 and 3-0, FPSR 31-28 and 2-0.  Whether a write
+     * to them sticks is one of the model's open questions, and a
+     * randomized value that set them would put it to every FPU vector. */
+    if (!strcmp(ELEMENTS[i].name, "fpcr")) r.lo &= 0x0000FFF0ULL;
+    else if (!strcmp(ELEMENTS[i].name, "fpsr")) r.lo &= 0x0FFFFFF8ULL;
     st->v[i] = r;
   }
 

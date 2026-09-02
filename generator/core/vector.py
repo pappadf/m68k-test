@@ -103,10 +103,22 @@ def build(analysis: Analysis, initial: State, opcode: bytes, name: str,
     # property of the architecture, not of what this model happened to
     # do, so it is listed either way (spec/FORMAT.md §4.8).
     ctx = Context(mnemonic=mnemonic, exception=result.exception,
-                  final=result.final.regs, initial=initial.regs)
+                  final=result.final.regs, initial=initial.regs,
+                  reads=frozenset(analysis.reads),
+                  writes=frozenset(analysis.writes),
+                  mem_reads={addr + off: initial.byte(addr + off)
+                             for addr, width in read_ranges
+                             for off in range(width)},
+                  mem_writes=tuple(write_ranges),
+                  present=frozenset(present))
     undefined = sorted(undefined_for(ctx), key=sort_key)
     for elem in undefined:
         fin_regs.pop(elem, None)
+    # A byte that is undefined is not stated either: the rule that an
+    # element is never in both `final` and `undefined` holds byte by
+    # byte for memory (spec/FORMAT.md §4.8), so a written run with an
+    # undefined byte inside it is stated around that byte.
+    fin_mem = _without(fin_mem, _undefined_bytes(undefined))
 
     vector = {
         "name": name,
@@ -137,6 +149,33 @@ def build(analysis: Analysis, initial: State, opcode: bytes, name: str,
         },
     }
     return vector
+
+
+def _undefined_bytes(undefined: list[str]) -> set[int]:
+    out: set[int] = set()
+    for elem in undefined:
+        m = MEM_ELEMENT_RE.match(elem)
+        if m:
+            addr, width = int(m.group(1), 16), int(m.group(2))
+            out |= set(range(addr, addr + width))
+    return out
+
+
+def _without(mem: list[tuple[int, bytes]], holes: set[int]) -> list[tuple[int, bytes]]:
+    """The memory runs with every byte in `holes` cut out."""
+    if not holes:
+        return mem
+    out: list[tuple[int, bytes]] = []
+    for addr, data in mem:
+        start = None
+        for i in range(len(data) + 1):
+            inside = i < len(data) and (addr + i) not in holes
+            if inside and start is None:
+                start = i
+            elif not inside and start is not None:
+                out.append((addr + start, data[start:i]))
+                start = None
+    return out
 
 
 def _subtract(addr: int, width: int, hole: int, hole_len: int):

@@ -18,8 +18,9 @@ secondary to that. See [hardware/](hardware/).
   machinery to build a coverage-guided closure loop over it is not written.
   Until it is, the honest description of the tier is *broad but not measured*,
   and [generator/coverage/](generator/coverage/) says so.
-- **The undefined map is incomplete.** Four of the model's twenty `TODO(hw)`
-  admissions are covered.
+- **The undefined map is incomplete.** Seven of the model's twenty-two
+  `TODO(hw)` admissions in `choices.sail` are marked here, and five more are
+  run-time choices the generator screens for instead.
   [generator/undefined/REVIEW.md](generator/undefined/REVIEW.md) lists the rest
   and says, for each, whether it is unreachable today or genuinely unmarked. An
   unmarked one is a vector that may assert a value the architecture does not
@@ -47,7 +48,7 @@ secondary to that. See [hardware/](hardware/).
   it would add; nothing is generated. The 68030 and 68040 table searches are
   the largest untested surface in the model.
 - **`model-choice/` tier.** Candidates are *detected* — the generator screens
-  every one against the model's nine open questions and against reserved
+  every one against the model's run-time open questions and against reserved
   encodings — but they are counted and dropped rather than written out to a
   non-normative tier. Everything needed to emit them exists.
 - **Asynchronous interrupts are out of scope in v1.** The interrupt pins are
@@ -99,10 +100,41 @@ defines that seam itself and sees every byte (`docs/DECISIONS.md` §D4).
 | Self-fuzz over a full 68000 generation — 825 candidates | 0 rejections |
 | Round-trip of the whole tier, five seeds | 0 failures in ~230,000 executions |
 
-The model's own list of open questions is the 29 `TODO(hw)` entries in
-`model/choices.sail`. Those are not defects either — they are the places the
-manuals say "undefined" and mean it, and they are what hardware has to answer.
-This project marks four of them (`generator/undefined/REVIEW.md`).
+The model's own list of open questions is the `TODO(hw)` entries in
+`model/choices.sail` — 38 mentions across `model/` at the pinned commit. Those
+are not defects either — they are the places the manuals say "undefined" and
+mean it, and they are what hardware has to answer. This project marks seven of
+them and screens for five (`generator/undefined/REVIEW.md`).
+
+### What an independent emulator found
+
+The paragraph above was true until someone replayed the tier through a core
+that was not this model. Three defects in the model surfaced that way (MOVEM
+`(An)+` with An in its own list, a conditional's BSUN accruing the stale
+exception byte, FSCALE by a huge negative factor aborting the process), plus
+five open questions the model had answered silently rather than as a
+`CHOICE_`. All are fixed at the current pin; the CHANGELOG has the list. The
+lesson is the one the first sentence of this section already implied: **this
+repository cannot find a model defect by construction, so replaying the tier
+through an unrelated implementation is not optional** — it is the only check
+that can. A lockstep run against MAME/Musashi, which the model's own
+CONTRIBUTING asks for, is the standing item.
+
+Still open after that round, because the manuals are silent and no hardware
+has been asked:
+
+- **LINK A7, `adda (an)+,an`, the FPCR/FPSR reserved bits, the integer bit of
+  a widened NaN** — run-time choices now; a measurement would let one reading
+  be normative again.
+- **PTEST on a 68040 with translation off** — the MMUSR is marked undefined;
+  whether the part searches at all is unmeasured.
+- **Divide by zero and the CCR** — whether C is cleared before the trap is
+  not something the PRM says; the model leaves the CCR alone and the map marks
+  N, Z and V.
+- **The 68040 and the FPCP's "invalid" FMOVEM order** — the 6888x manual
+  documents what its coprocessor does with a predecrement-order list and a
+  control-mode operand; the 040 manual does not mention the case. Both are
+  reported as reserved encodings now.
 
 ## Generation cost
 

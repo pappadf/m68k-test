@@ -6,7 +6,7 @@ harness, the reference runner and the generator all share. Everything here is
 binding: if you are implementing any component, these names and formats are
 the interface.
 
-Verified against m68k-sail commit `bdf24ed6f6b03982fb538ffcceddeb03cea07ae4`
+Verified against m68k-sail commit `21d46b9446426b5acf46849f8041ba7a4a19af27`
 with Sail 0.20.2 (model typechecks; 117 instruction forms; the embeddable C
 model builds).
 
@@ -37,7 +37,8 @@ Established by reading the pinned source, not by counting prose:
 - **The model exports `dis`** — decode and render at an address, with the
   model's own decode status. That single function replaces powerpc-test's
   entire Sail-parsing encoding extractor (§D8).
-- **The model exports nine run-time model choices** (`api_set_choice`), each a
+- **The model exports its run-time model choices** (`api_set_choice`, as
+  many as `api_choice_count` says — fourteen at the pinned commit), each a
   place where two readings of the manuals are both defensible. That has no
   counterpart upstream of powerpc-test at all, and it makes a new kind of
   check possible (§D9).
@@ -193,10 +194,11 @@ rather than a wrong vector.
 
 ### D9 Model choices: **screen every candidate against them**
 
-m68k-sail makes nine of its documented open questions selectable at run time.
-The generator flips each one and re-steps; a candidate whose outcome moves is
-asserting the model's *reading* rather than the architecture, and is routed
-away from the normative tier.
+m68k-sail makes the documented open questions it implements both ways
+selectable at run time — fourteen at the pinned commit, enumerated by the
+model itself rather than by a table here. The generator flips each one and
+re-steps; a candidate whose outcome moves is asserting the model's *reading*
+rather than the architecture, and is routed away from the normative tier.
 
 This check has no counterpart in powerpc-test, whose model had no such switch,
 and it is the single most valuable thing this family's model offers a test
@@ -370,9 +372,9 @@ SET <elem> <hex>          set one element, flat names from §3.2
 MEM <addr> <hexbytes>     write bytes at a physical address
 FILL <addr> <len> <seed>  fill a range from the shared SplitMix64 stream
 OPCODE <hexbytes>         place the instruction's bytes at PC
-CHOICE <id> <hex>         select one of the model's nine open questions
+CHOICE <id> <hex>         select one of the model's open questions
 DIS <addr>                decode and render, emitting one `D` line
-CHOICES                   report the nine choices, then DONE
+CHOICES                   report every choice the model has, then DONE
 ELEMENTS                  report the element table, then DONE
 STEP                      execute exactly one instruction, emit a response
 QUIT                      exit

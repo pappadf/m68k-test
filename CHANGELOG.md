@@ -25,13 +25,82 @@ Everything so far. No tier has been released yet.
 - **The generator** ([generator/](generator/)) — an encoding catalogue
   harvested from the model's own decoder, boundary-value libraries, read-set
   derivation with mandatory self-fuzz, exhaustive condition-code derivation,
-  and screening against the model's nine run-time open questions.
+  and screening against the model's run-time open questions.
 - **The reference runner** ([runners/reference/](runners/reference/)) — a
   portable C runner needing only zlib, with a model-backed round-trip backend
   and a model-free dry-run backend plus its negative control.
 - **A second, independent replayer** in Python
   ([generator/replay.py](generator/replay.py)).
 - **The `smoke` tier** — every instruction of all five family members.
+
+### Fixed after the first replay against an independent emulator
+
+An emulator author replayed the smoke tier and a locally generated large tier
+through three of their own cores and reported every disagreement they could
+not attribute to themselves. Each item below was then checked against the
+manuals; the ones that were the model's are fixed at the new `m68k-sail` pin,
+the ones that were this project's are fixed here, and the ones the manuals
+do not settle are now screened out of the normative tier as model choices.
+
+- **A branch to itself shipped without the flag it depends on.** Read-set
+  probing compares only the elements in the watch set, and the watch set was
+  the harness change-set: `bvs.s` with displacement −2 branches to itself, so
+  the taken path leaves `pc` where it was, `pc` never entered the watch set,
+  and the exhaustive flag sweep saw the taken and not-taken outcomes as
+  identical. `dbne` with displacement +2 was the same one level over — both
+  paths reach the same `pc` and differ only in the count register, which only
+  the path the baseline did not take writes. Reproduced at 7 of 48 seeds for
+  the branch and 5 of 48 for the loop. Fixed by watching `pc` unconditionally
+  and by unioning into the write-set what the flag sweep saw written on the
+  other paths, before any read-set is derived.
+- **Exception frames carried flags the vector called undefined.** CHK traps
+  with Z, V and C undefined, the vector said so, and `final.mem` then asserted
+  the model's placeholder for them as the CCR byte of the stacked SR. Same for
+  every divide by zero. The generator now marks that byte (`mem:…+1`) and
+  states the frame around it; the spec says the byte-wise rule; the validator
+  enforces it.
+- **The divide-by-zero undefined map depended on a random input flag.** The
+  overflow rule read the final V, which on a zero divide is the untouched
+  input V, so N and Z were marked only when the randomizer had set V, and V
+  itself was asserted. Zero divide now has its own entry (N, Z and V).
+- **ABCD/SBCD/NBCD with an operand digit above 9 asserted the model's
+  extension of the rule.** The instructions are defined over BCD operands
+  only. The result and X, Z, C are now marked undefined for such operands,
+  from the bytes the step actually read.
+- **PTEST on a 68040 with translation disabled asserted an MMUSR the manual
+  disowns** ("PTEST results are undefined if the MMU is disabled"). Marked.
+- **FMOVECR with a reserved ROM offset, FMOVE to FPCR/FPSR with nonzero
+  reserved command-word bits, and FMOVEM with a transfer order that disagrees
+  with its addressing mode** decoded as ordinary encodings and shipped as
+  normative. The model now reports all three as reserved (`R`), which routes
+  them to `model-choice/`. Every FMOVECR vector in the previous smoke tier
+  used a reserved offset.
+- **Four open questions the manuals do not settle** were asserted as
+  normative: what LINK pushes when its register is A7, which value of An
+  `adda.l (an)+,an` starts from, whether writes to the FPCR/FPSR reserved bits
+  stick, and the integer bit of a NaN widened from single or double. The
+  model now implements both readings of each, selectable at run time, and the
+  generator screens them out. The 68040's denormalized-operand trap, which the
+  model deliberately did not take, is a fifth such choice — and now defaults
+  to what the part does.
+- **A model crash lost the rest of the invocation.** The harness dying under
+  one candidate (FSCALE by −2^40 aborted inside the bignum library) raised a
+  fatal error for every mnemonic after it. The candidate is now counted and
+  the harness restarted.
+- **The randomization envelope put an open question to every FPU vector.**
+  Runners randomized the FPCR/FPSR reserved bits, which an implementation
+  that masks them on load could never leave "untouched". The envelope now
+  holds them at zero, in the spec, the reference runner, the second replayer
+  and the generator.
+- **"No FPU exception pending" is now a mandated default** in RUNNING.md
+  §3.2, which every integrator had to discover for themselves.
+
+Fixed at the new model pin, with a program in `m68k-sail/test/` for each:
+MOVEM `(An)+` with An in its own list left the loaded value where the PRM
+says the incremented address goes; a conditional instruction that raised
+BSUN swept the whole stale exception byte into the accrued byte where the
+instruction pages say only IOP is added; FSCALE by a factor below −2^35
+killed the model.
 
 ### Fixed during development
 

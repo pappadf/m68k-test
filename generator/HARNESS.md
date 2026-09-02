@@ -113,8 +113,8 @@ caller may send `SET pc` and `OPCODE` in either order.
 
 ### `CHOICE <id> <hex>` / `CHOICES`
 
-The nine run-time model choices of `model/choices.sail`. `CHOICES` reports
-them; `CHOICE` sets one. A choice is configuration rather than architectural
+The run-time model choices of `model/choices.sail`, as many as the model's
+`api_choice_count` says it has. `CHOICES` reports them; `CHOICE` sets one. A choice is configuration rather than architectural
 state, so `RESET` does not touch it — a caller that changed one and wants it
 back must say so.
 

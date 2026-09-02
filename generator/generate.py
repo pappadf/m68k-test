@@ -43,7 +43,7 @@ from generator.core.readset import analyze, observable  # noqa: E402
 from generator.core.state import (CODE_BASE, DATA_BASE, DATA_END,  # noqa: E402
                                   STACK_TOP, VECTOR_TABLE,
                                   VECTOR_TABLE_END, WINDOW_BASE, WINDOW_SIZE,
-                                  State)
+                                  State, random_value)
 from generator.encodings import table  # noqa: E402
 from generator.encodings.extract import TIER_MACHINES, base_mnemonic  # noqa: E402
 from generator.values import addresses as addrvals  # noqa: E402
@@ -174,9 +174,26 @@ def build_state(rng: random.Random, cpu: str, fpu: str, seed: int) -> State:
         # the candidates start from zero anyway, because an FP vector
         # whose input status is zero is the one a human can check by
         # hand.
-        s.set("fpsr", 0 if rng.random() < 0.5 else rng.getrandbits(32))
+        s.set("fpsr", 0 if rng.random() < 0.5 else random_value(rng, "fpsr"))
         s.set("fpiar", 0)
     return s
+
+
+def _recover(h: Harness, drops: Counter, mnemonic: str, exc: Exception) -> None:
+    """Count a harness failure and, if the process died, replace it.
+
+    A model crash under one candidate must cost that candidate and
+    nothing else.  Before this, a harness that died mid-analysis took the
+    whole invocation with it — every mnemonic after the crashing one was
+    lost, and the run reported nothing about them.
+    """
+    if h.alive():
+        drops[f"harness-error:{exc}"] += 1
+    else:
+        drops[f"harness-crashed:{mnemonic}"] += 1
+        print(f"  harness died under {mnemonic}; restarting: {exc}",
+              file=sys.stderr)
+        h.restart()
 
 
 def footprint_ok(result, window: tuple[int, int]) -> str | None:
@@ -239,7 +256,7 @@ def generate_instruction(h: Harness, rng: random.Random, cpu: str, fpu: str,
             drops["footprint-overflow"] += 1
             continue
         except HarnessError as exc:
-            drops[f"harness-error:{exc}"] += 1
+            _recover(h, drops, mnemonic, exc)
             continue
 
         if baseline.todo:
@@ -272,23 +289,33 @@ def generate_instruction(h: Harness, rng: random.Random, cpu: str, fpu: str,
                 probe.mem[acc.addr + off] = initial.byte(acc.addr + off)
         try:
             recheck = h.step(probe, opcode)
-        except (FootprintOverflow, HarnessError):
+        except FootprintOverflow:
             drops["unstable-under-sparse-restate"] += 1
+            continue
+        except HarnessError as exc:
+            _recover(h, drops, mnemonic, exc)
             continue
         watch = set(baseline.writes)
         if observable(recheck, watch) != observable(baseline, watch):
             drops["unstable-under-sparse-restate"] += 1
             continue
 
-        analysis = analyze(h, probe, opcode, seed=vseed, baseline=recheck,
-                           **kwargs)
-        if not analysis.ok:
-            drops[f"self-fuzz:{analysis.selffuzz.first_divergence}"] += 1
-            continue
-
-        if screen_choices and _choice_sensitive(h, probe, opcode, recheck, watch):
-            drops["choice-dependent"] += 1
-            non_normative = True
+        try:
+            analysis = analyze(h, probe, opcode, seed=vseed, baseline=recheck,
+                               **kwargs)
+            if not analysis.ok:
+                drops[f"self-fuzz:{analysis.selffuzz.first_divergence}"] += 1
+                continue
+            # Screened against the completed write-set, not the baseline
+            # change-set: a choice whose only effect is on an element the
+            # baseline happened to leave unchanged is still a choice.
+            if screen_choices and _choice_sensitive(h, probe, opcode, recheck,
+                                                    analysis.writes):
+                drops["choice-dependent"] += 1
+                non_normative = True
+                continue
+        except HarnessError as exc:
+            _recover(h, drops, mnemonic, exc)
             continue
 
         seen.add(opcode)
@@ -303,14 +330,15 @@ def _choice_sensitive(h: Harness, initial: State, opcode: bytes, baseline,
     """Would this vector's outcome change under the other reading?
 
     m68k-sail records the places where two readings of the manuals are
-    both defensible, and makes nine of them selectable at run time.  A
-    vector whose result depends on one of those is asserting the model's
-    reading rather than the architecture, so it cannot be normative — it
-    belongs in `model-choice/` (spec/FORMAT.md §9).
+    both defensible, and makes the ones it implements both ways
+    selectable at run time.  A vector whose result depends on one of
+    those is asserting the model's reading rather than the architecture,
+    so it cannot be normative — it belongs in `model-choice/`
+    (spec/FORMAT.md §9).
 
-    Screening for it costs nine steps per candidate and is the one check
-    powerpc-test could not make at all, because its model had no such
-    switch.
+    Screening for it costs one step per choice per candidate and is the
+    one check powerpc-test could not make at all, because its model had
+    no such switch.
     """
     base_obs = observable(baseline, watch)
     defaults = h.choices()

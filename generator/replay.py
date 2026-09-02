@@ -35,7 +35,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from generator.core.harness import Harness  # noqa: E402
 from generator.core.state import (ELEMENT_ORDER, ELEMENTS,  # noqa: E402
                                   MANDATED_DEFAULTS, OUTPUT_ONLY, State,
-                                  is_randomizable)
+                                  is_randomizable, random_value)
 
 INDEXED = {"d": ("d", 8), "a": ("a", 7), "fp": ("fp", 8)}
 
@@ -75,7 +75,7 @@ def establish(vec: dict, present: set[str], rng: random.Random,
         if name in initial:
             s.regs[name] = initial[name]
         elif is_randomizable(name):
-            s.regs[name] = rng.getrandbits(ELEMENTS[name])
+            s.regs[name] = random_value(rng, name)
         elif name in MANDATED_DEFAULTS:
             s.regs[name] = MANDATED_DEFAULTS[name]
     s.mem.update(initial_mem)

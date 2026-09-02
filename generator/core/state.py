@@ -5,7 +5,7 @@ vocabulary of docs/DECISIONS.md §3.  The harness (harness/src/state.c),
 the reference runner, the spec and this generator all speak it, and
 nothing may add a name without changing that document first.
 
-Verified against m68k-sail commit bdf24ed (model/state.sail,
+Verified against m68k-sail commit 21d46b9 (model/state.sail,
 model/api.sail, model/mem.sail, model/step.sail).
 """
 
@@ -161,6 +161,22 @@ MANDATED_DEFAULTS: dict[str, int] = {
 
 #: Always listed in `initial`, never randomized, no default.
 ALWAYS_LISTED = frozenset({"pc"} | {f"sr.{f}" for f in SR_SYSTEM_FIELDS})
+
+#: Bits a randomized value MUST leave clear (spec/RUNNING.md §3.1): the
+#: reserved bits of the FPU control registers — FPCR 31-16 and 3-0, FPSR
+#: 31-28 and 2-0 [PRM 1.2.2, 1.2.3].  The manuals say two things about
+#: whether a write to them sticks, and the model makes that selectable
+#: (m68k-sail CHOICE_fp_ctrl_reserved_bits_ignored); an envelope that set
+#: them would be asking every FPU vector that open question, and an
+#: implementation that masks them on load would fail the untouched rule
+#: on a register the instruction never looked at.
+RESERVED_BITS: dict[str, int] = {"fpcr": 0xFFFF_000F, "fpsr": 0xF000_0007}
+
+
+def random_value(rng, name: str) -> int:
+    """A value for an unlisted element, drawn from inside the envelope."""
+    bits = ELEMENTS[name]
+    return rng.getrandbits(bits) & ~RESERVED_BITS.get(name, 0) & ((1 << bits) - 1)
 
 
 def is_randomizable(name: str) -> bool:

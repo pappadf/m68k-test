@@ -338,11 +338,12 @@ int main(int argc, char **argv)
       if (!aa || !parse_hex(aa, a)) { die("bad-dis"); continue; }
       do_dis((uint32_t)a[0]);
     } else if (!strcmp(cmd, "CHOICES")) {
-      /* The nine model choices api.sail exposes.  Reported rather than
-       * assumed, so the generator stamps every file with the reading of
-       * the manuals its vectors were produced under, and can screen a
-       * candidate for sensitivity to one (spec/FORMAT.md §9). */
-      for (int id = 0; id <= 8; id++)
+      /* The model choices api.sail exposes, as many as it says it has.
+       * Reported rather than assumed, so the generator stamps every file
+       * with the reading of the manuals its vectors were produced under,
+       * and can screen a candidate for sensitivity to one
+       * (spec/FORMAT.md §9). */
+      for (int id = 0; id < (int)zapi_choice_count(UNIT); id++)
         fprintf(out, "C 0x%04X 0x%08" PRIX64 "\n", id,
                 zapi_get_choice((uint64_t)id));
       fprintf(out, "DONE\n");

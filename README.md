@@ -110,10 +110,11 @@ model, not to silicon**.
    samples, and self-fuzz samples only — because a schedule that covers the
    cases you thought of is not the same as one that covers the ones you did
    not.
-5. **Model-choice screening** — m68k-sail makes nine of its documented open
-   questions selectable at run time. Every candidate is re-stepped with each
-   one flipped, and any whose outcome moves is excluded from the normative
-   tier. No such check was possible in the sibling PowerPC project.
+5. **Model-choice screening** — m68k-sail makes the documented open questions
+   it implements both ways selectable at run time (fourteen at the pinned
+   commit). Every candidate is re-stepped with each one flipped, and any
+   whose outcome moves is excluded from the normative tier. No such check was
+   possible in the sibling PowerPC project.
 6. **Schema and spec validation** — every file is checked against
    `spec/vector.schema.json` and against `spec/validate.py`, which enforces the
    rules JSON Schema cannot express (window confinement, `undefined`/`final`

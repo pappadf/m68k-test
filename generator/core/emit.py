@@ -84,8 +84,8 @@ def provenance(*, tier: str, instruction: str, count: int, seed: int,
         "generator": generator,
         "model": {"repo": "m68k-sail", "commit": commit(SUBMODULE)},
         "machine": {"cpu": cpu, "fpu": fpu},
-        # The nine model choices the harness can select at run time
-        # (m68k-sail's api_set_choice).  Recorded on every file because a
+        # The model choices the harness can select at run time (m68k-sail's
+        # api_set_choice), as many as the model reports.  Recorded on every file because a
         # vector is only reproducible against the reading of the manuals
         # it was generated under — and because a consumer who disagrees
         # can see immediately whether the disagreement is about the

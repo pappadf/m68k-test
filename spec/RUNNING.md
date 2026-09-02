@@ -97,7 +97,7 @@ otherwise belong to.
 | `usp`, `isp`, `msp` | Same. A vector that pushes anything lists the stack pointer it pushed through. |
 | `sr.x`, `sr.n`, `sr.z`, `sr.v`, `sr.c` | Per flag, independently; unlisted flags only. |
 | `fp0` – `fp7` | Any 80-bit pattern, **including the ones no IEEE format has**: unnormalized values, pseudo-denormals, pseudo-infinities and pseudo-NaNs. An FP register is not interpreted until an instruction reads it, and an implementation that stores extended values as doubles fails here and nowhere else. |
-| `fpcr`, `fpsr`, `fpiar` | Per register. Note that FPCR's rounding and precision fields change the *result*, not merely a status bit, so a correct generator lists FPCR on every instruction that consults it; randomizing it is the most likely place for a read-set bug to be caught. |
+| `fpcr`, `fpsr`, `fpiar` | Per register, **with the reserved bits held at zero**: FPCR bits 31–16 and 3–0, FPSR bits 31–28 and 2–0 MUST NOT be set by a randomizer [PRM 1.2.2, 1.2.3]. The manuals say two things about whether a write to those bits sticks, and the model makes that selectable (`CHOICE_fp_ctrl_reserved_bits_ignored`); an envelope that set them would put that open question to every FPU vector, and an implementation that masks them on load would fail the untouched rule on a register the instruction never looked at. Note that FPCR's rounding and precision fields change the *result*, not merely a status bit, so a correct generator lists FPCR on every instruction that consults it; randomizing it is the most likely place for a read-set bug to be caught. |
 | `sfc`, `dfc` | Read only by MOVES and MOVEC. With no MMU the function-code spaces alias, so a random value changes nothing an instruction can compute — but it is architectural input and is randomizable rather than pinned. |
 | Window memory | Per §3.3. |
 
@@ -119,6 +119,7 @@ because every one of these silently changes what the instruction does.
 | `pstate` | normal | An input of "stopped" or "halted" is not a machine that executes an instruction (FORMAT.md §3.4). |
 | `rsto` | `0x00000000` | An output, not an input. |
 | interrupt request level | 0 (no request) | See §2. |
+| FPU exception pending | none | A 6888x or 68040 FPU remembers an exception the *previous* instruction raised and reports it as a pre-instruction exception when the next FPU instruction starts [FPU 6.1.1, UM040 9.7]. The vocabulary has no element for that state, so no vector ever describes one: an implementation MUST start every replay with nothing pending. In particular, an FPSR exception-status bit that is set in `initial` with its FPCR enable also set does **not** constitute a pending exception — "a user write operation to the FPSR, which sets a bit in the EXC byte, does not cause an exception to be taken" [UM040 9.7] — and the instruction under test traps only on exceptions it raises itself. |
 | Memory outside the window | untouched | A hardware runner's own code and stack live there. |
 
 ### 3.3 Core family — memory randomization

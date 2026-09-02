@@ -36,7 +36,8 @@ import random
 from dataclasses import dataclass
 
 from .harness import FootprintOverflow, Harness, StepResult
-from .state import ELEMENTS, State, is_randomizable, width_of
+from .state import (ELEMENTS, RESERVED_BITS, State, is_randomizable,
+                    width_of)
 
 # How many perturbations per probe decision.  Six rather than three
 # because of a real miss in the sibling project: an instruction that
@@ -234,6 +235,20 @@ def _stable_offset(name: str) -> int:
 def _random_value(rng: random.Random, name: str, trial: int = 0,
                   sweep: bool = False, ladder: bool = True,
                   extra: tuple[int, ...] = ()) -> int:
+    """A perturbation value for an element, inside the envelope.
+
+    The envelope keeps the FPU control registers' reserved bits clear
+    (spec/RUNNING.md §3.1), and so does every perturbation: a probe that
+    set them would be asking the instruction a question the vector never
+    asks a runner.
+    """
+    return _raw_random_value(rng, name, trial, sweep, ladder, extra) \
+        & ~RESERVED_BITS.get(name, 0)
+
+
+def _raw_random_value(rng: random.Random, name: str, trial: int = 0,
+                      sweep: bool = False, ladder: bool = True,
+                      extra: tuple[int, ...] = ()) -> int:
     """A perturbation value for an element.
 
     `sweep` drives a narrow field through its whole domain across trials
@@ -507,15 +522,82 @@ def derive_read_set(harness: Harness, initial: State, opcode: bytes,
 CCR_FLAGS = ("sr.x", "sr.n", "sr.z", "sr.v", "sr.c")
 
 
-def ccr_read_set(harness: Harness, initial: State, opcode: bytes,
-                 baseline: StepResult, watch: set[str],
-                 present: set[str] | None = None) -> tuple[set[str], int]:
-    """Exactly which condition-code flags this step depends on.
+@dataclass
+class CcrSweep:
+    """Every combination of the condition-code flags, stepped.
 
-    Thirty-two steps: every combination of the five flags, with the rest
-    of the state held at the candidate's own values.  A flag is read iff
-    flipping it changes the outcome for at least one setting of the other
-    four.
+    Kept as step results rather than reduced on the spot, because the
+    sweep answers two questions and they need different watch sets: what
+    the instruction *writes* on the paths the baseline did not take, and
+    then — against a watch set completed with those writes — which flags
+    it *reads*.
+    """
+
+    flags: list[str]
+    results: dict[int, StepResult]
+    overflowed: bool
+    steps: int
+
+
+def ccr_sweep(harness: Harness, initial: State, opcode: bytes,
+              present: set[str] | None = None) -> CcrSweep:
+    """Thirty-two steps: every combination of the five flags, with the
+    rest of the state held at the candidate's own values."""
+    flags = [f for f in CCR_FLAGS if present is None or f in present]
+    results: dict[int, StepResult] = {}
+    steps = 0
+    for combo in range(1 << len(flags)):
+        probe = initial.copy()
+        for i, name in enumerate(flags):
+            probe.regs[name] = (combo >> i) & 1
+        steps += 1
+        try:
+            results[combo] = harness.step(probe, opcode)
+        except FootprintOverflow:
+            # The flags moved the memory footprint out of range, which is
+            # itself a dependency: mark them all and stop guessing.
+            return CcrSweep(flags, results, True, steps)
+    return CcrSweep(flags, results, False, steps)
+
+
+def ccr_writes_from(sweep: CcrSweep, baseline: StepResult) -> set[str]:
+    """What the other flag settings made the instruction write.
+
+    The change-set of a step shows only what moved, so a conditional
+    instruction whose baseline took the path that leaves a register
+    alone reports no write to it at all — and that register is then
+    absent from the watch set, and the flag that decides the path is
+    invisible to every probe.  Two shapes of this shipped as vectors:
+    `bvs.s` with displacement -2, which branches to itself, so the taken
+    path leaves `pc` where it was and the not-taken path is the only one
+    that changes it; and `dbne` with displacement +2, whose two paths
+    reach the same `pc` and differ only in whether the count register
+    was decremented.  With the flag unlisted, a runner that randomized it
+    failed a correct emulator half the time.
+
+    The randomized write-set trials could catch this only by luck.  The
+    sweep is exhaustive over exactly the inputs a conditional instruction
+    decides on, so unioning what its same-outcome runs changed makes the
+    watch set complete for every path a flag can select.  Runs that took
+    a different exception are left out, as in `derive_write_set`, and
+    for the same reason.
+    """
+    writes: set[str] = set()
+    for result in sweep.results.values():
+        if (result.exception == baseline.exception
+                and result.halted == baseline.halted
+                and result.stopped == baseline.stopped):
+            writes |= result.writes
+        else:
+            writes |= {w for w in result.writes if w in RECOMPUTED_ANYWAY}
+    return writes
+
+
+def ccr_reads_from(sweep: CcrSweep, watch: set[str] | frozenset[str]) -> set[str]:
+    """Exactly which condition-code flags the step depends on.
+
+    A flag is read iff flipping it changes the outcome for at least one
+    setting of the other four.
 
     This is a *complete* answer where bisection gives a probabilistic
     one, and it exists because sampling cannot be trusted here.  A
@@ -526,31 +608,28 @@ def ccr_read_set(harness: Harness, initial: State, opcode: bytes,
     conditional instruction set — sixteen Bcc, sixteen DBcc, sixteen Scc,
     sixteen TRAPcc — rests on getting it right.
     """
-    flags = [f for f in CCR_FLAGS if present is None or f in present]
+    if sweep.overflowed:
+        return set(sweep.flags)
     watch = frozenset(watch)
-    outcomes: dict[int, tuple] = {}
-    steps = 0
-    for combo in range(1 << len(flags)):
-        probe = initial.copy()
-        for i, name in enumerate(flags):
-            probe.regs[name] = (combo >> i) & 1
-        steps += 1
-        try:
-            outcomes[combo] = observable(harness.step(probe, opcode), watch)
-        except FootprintOverflow:
-            # The flags moved the memory footprint out of range, which is
-            # itself a dependency: mark them all and stop guessing.
-            return set(flags), steps
+    outcomes = {combo: observable(r, watch) for combo, r in sweep.results.items()}
     reads: set[str] = set()
-    for i, name in enumerate(flags):
+    for i, name in enumerate(sweep.flags):
         bit = 1 << i
-        for combo in range(1 << len(flags)):
+        for combo in range(1 << len(sweep.flags)):
             if combo & bit:
                 continue
             if outcomes[combo] != outcomes[combo | bit]:
                 reads.add(name)
                 break
-    return reads, steps
+    return reads
+
+
+def ccr_read_set(harness: Harness, initial: State, opcode: bytes,
+                 baseline: StepResult, watch: set[str],
+                 present: set[str] | None = None) -> tuple[set[str], int]:
+    """The sweep and its read-set in one call, against a given watch set."""
+    sweep = ccr_sweep(harness, initial, opcode, present=present)
+    return ccr_reads_from(sweep, watch), sweep.steps
 
 
 #: FPCR's mode field: rounding precision in bits 7..6 and rounding mode
@@ -718,15 +797,23 @@ def analyze(harness: Harness, initial: State, opcode: bytes, seed: int = 0,
     writes = derive_write_set(harness, pinned, opcode, baseline,
                               seed=seed, trials=writeset_trials,
                               present=present, extra=extra)
+    # The flag sweep runs before any read-set is derived, because what it
+    # saw written on the other paths belongs in the watch set first.
+    sweep = ccr_sweep(harness, pinned, opcode, present=present)
+    writes |= ccr_writes_from(sweep, baseline)
+    # `pc` is a write of every instruction and is listed in `final`
+    # unconditionally, so it is watched unconditionally too.  A branch to
+    # itself leaves `pc` unchanged, and the change-set alone would then
+    # keep the one element that tells the taken path from the not-taken
+    # one out of every comparison.
+    writes.add("pc")
     rs = derive_read_set(harness, pinned, opcode, baseline, watch=writes,
                          seed=seed, trials=probe_trials, present=present,
                          extra=extra)
     reads, probe_steps, inconclusive = rs.reads, rs.probe_steps, list(rs.inconclusive)
 
-    ccr, ccr_steps = ccr_read_set(harness, pinned, opcode, baseline,
-                                  watch=writes, present=present)
-    reads |= ccr
-    probe_steps += ccr_steps
+    reads |= ccr_reads_from(sweep, writes)
+    probe_steps += sweep.steps
 
     # The bounds pass: every value the instruction read, against every
     # element not already known to be read.  Wide elements only — a

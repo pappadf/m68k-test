@@ -27,7 +27,7 @@ values/     ──►  candidate state  ────┤
                                       ├─► self-fuzz: verify the sparseness claim
                                       ▼
                          generate.py     ── screen against the model's own
-                                      │      nine open questions
+                                      │      run-time open questions
                                       ▼
                          core/vector.py  ── build the sparse vector
                                       ▼
@@ -83,7 +83,7 @@ They are not style preferences.
 - **Every address stays inside the memory window**, and nothing writes inside
   the exception vector table.
 - **A candidate the model calls reserved, or whose outcome depends on one of
-  the model's nine open questions, never enters a normative tier.**
+  the model's run-time open questions, never enters a normative tier.**
 - **Provenance is read from the live repository**, never from configuration,
   so a file cannot claim a model commit it was not generated against.
 - **Nothing is dropped in silence.** Every rejected candidate increments a

@@ -97,6 +97,29 @@ class TestUndefinedInteraction(unittest.TestCase):
         self.assertEqual(v["undefined"], ["sr.n", "sr.v"])
         self.assertNotIn("n", v["final"].get("sr", {}))
 
+    def test_a_frame_is_stated_around_its_undefined_ccr_byte(self):
+        # CHK traps on a 68000: the frame at 0x7FFA carries SR then PC,
+        # and the CCR byte at 0x7FFB holds flags the manual leaves
+        # undefined.  It must be neither asserted nor covered.
+        initial = _initial(d0=0x00, d1=0xFFFF_FFFF, sr__s=1, sr__i=7)
+        final = {name: 0 for name in PRESENT_68000}
+        final.update({"pc": 0x0818, "isp": 0x7FFA, "sr.s": 1, "sr.i": 7,
+                      "sr.n": 1, "sr.z": 0, "sr.v": 0, "sr.c": 0})
+        frame = bytes.fromhex("2708" "00001002")
+        a = _analysis(final, writes={"pc", "isp", "sr.n", "sr.z", "sr.v", "sr.c"},
+                      reads={"d0", "d1"}, exception=6,
+                      accesses=[__import__("generator.core.harness",
+                                           fromlist=["Access"]).Access("write", 0x7FFA, 6)],
+                      final_mem=[(0x7FFA, frame)])
+        v = vector.build(a, initial, b"\x41\x81", "chk 0000",
+                         "chk.w d1,d0", "chk", 0)
+        self.assertIn("mem:0x00007FFB+1", v["undefined"])
+        self.assertEqual(v["final"]["mem"],
+                         [{"addr": "0x00007FFA", "bytes": "27"},
+                          {"addr": "0x00007FFC", "bytes": "00001002"}])
+        # The write-set still records the whole run, informatively.
+        self.assertIn("mem:0x00007FFA+6", v["writes"])
+
     def test_undefined_need_not_be_written(self):
         # The model's placeholder for several undefined flags is "leave
         # the old value alone", which produces no write at all — and the
