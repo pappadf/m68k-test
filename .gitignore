@@ -8,3 +8,4 @@ runners/reference/m68k-runner
 vectors/full/
 vectors/mmu/
 vectors/soak/
+tmp/
