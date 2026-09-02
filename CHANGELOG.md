@@ -52,7 +52,17 @@ do not settle are now screened out of the normative tier as model choices.
   the path the baseline did not take writes. Reproduced at 7 of 48 seeds for
   the branch and 5 of 48 for the loop. Fixed by watching `pc` unconditionally
   and by unioning into the write-set what the flag sweep saw written on the
-  other paths, before any read-set is derived.
+  other paths, before any read-set is derived. The regenerated tier then
+  failed its own round-trip on the FPU's version of the same shape —
+  `fbnlt.w` with displacement 0, which reaches the same `pc` either way and
+  writes BSUN and IOP only on a NaN — so the FPU condition codes are now
+  enumerated too, sixteen combinations, exactly as the CCR's thirty-two are.
+- **BCD candidates rarely had BCD operands.** The corner library's
+  `BCD_OPERANDS` was never wired in, so ABCD/SBCD/NBCD ran on random bytes,
+  which are valid packed BCD less than half the time — and once an invalid
+  digit marks the result undefined, such a vector asserts nothing. BCD
+  candidates now draw their operands from the library, valid digits most of
+  the time and the invalid patterns now and then.
 - **Exception frames carried flags the vector called undefined.** CHK traps
   with Z, V and C undefined, the vector said so, and `final.mem` then asserted
   the model's placeholder for them as the CCR byte of the stacked SR. Same for

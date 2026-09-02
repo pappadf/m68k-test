@@ -117,8 +117,15 @@ def build(analysis: Analysis, initial: State, opcode: bytes, name: str,
     # A byte that is undefined is not stated either: the rule that an
     # element is never in both `final` and `undefined` holds byte by
     # byte for memory (spec/FORMAT.md §4.8), so a written run with an
-    # undefined byte inside it is stated around that byte.
-    fin_mem = _without(fin_mem, _undefined_bytes(undefined))
+    # undefined byte inside it is stated around that byte — and `writes`
+    # names the pieces, since every stated element must be a listed
+    # write, plus the undefined bytes themselves, which were written too.
+    holes = _undefined_bytes(undefined)
+    fin_mem = _without(fin_mem, holes)
+    written_mem = [(a, len(b)) for a, b in fin_mem]
+    written_mem += [(a, w) for a, w in _coalesce_ranges(
+        [(addr, 1) for addr, width in write_ranges
+         for addr in range(addr, addr + width) if addr in holes])]
 
     vector = {
         "name": name,
@@ -131,7 +138,7 @@ def build(analysis: Analysis, initial: State, opcode: bytes, name: str,
             | {mem_element(a, w) for a, w in read_ranges}, key=sort_key),
         "writes": sorted(
             set(analysis.writes)
-            | {mem_element(a, w) for a, w in write_ranges}, key=sort_key),
+            | {mem_element(a, w) for a, w in written_mem}, key=sort_key),
         "undefined": undefined,
         "accesses": [
             {"kind": a.kind, "addr": f"0x{a.addr:08X}", "width": a.width}

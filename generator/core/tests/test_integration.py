@@ -253,6 +253,22 @@ class TestAnalysis(unittest.TestCase):
         self.assertIn("sr.z", a.reads)
         self.assertIn("d5", a.writes)
 
+    def test_an_fpu_conditional_lists_the_fpsr_it_reads_and_writes(self):
+        # `fbnlt.w` with displacement 0: the taken and not-taken paths
+        # reach the same pc, and the only effect a NaN has is to set
+        # BSUN and IOP in the FPSR.  With the FPSR at zero on entry the
+        # write never happens in the baseline, so nothing but an
+        # exhaustive sweep of the condition codes finds it.
+        h = Harness(cpu="68030", fpu="68882")
+        try:
+            s = base_state(fpsr=0, fpcr=0)
+            a = analyze(h, s, bytes.fromhex("F29B0000"), seed=5)
+            self.assertTrue(a.ok)
+            self.assertIn("fpsr", a.reads)
+            self.assertIn("fpsr", a.writes)
+        finally:
+            h.close()
+
     def test_addx_reads_the_extend_flag_and_not_the_carry(self):
         s = base_state(d0=1, d1=2)
         op = bytes.fromhex("D301")                                    # addx.b

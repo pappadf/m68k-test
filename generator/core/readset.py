@@ -632,6 +632,64 @@ def ccr_read_set(harness: Harness, initial: State, opcode: bytes,
     return ccr_reads_from(sweep, watch), sweep.steps
 
 
+#: The floating-point condition codes: FPSR bits 27-24, N Z I NAN
+#: [PRM 1.2.3.1].  The thirty-two FPU predicates are computed from N, Z
+#: and NAN and from nothing else, which makes this the CCR's situation
+#: over again — sixteen combinations, small enough to enumerate.
+FPCC_SHIFT = 24
+FPCC_MASK = 0x0F00_0000
+
+
+def fpcc_sweep(harness: Harness, initial: State, opcode: bytes,
+               present: set[str] | None = None) -> CcrSweep:
+    """Sixteen steps: every setting of the FPU condition codes, with the
+    rest of the FPSR and the rest of the state held at the candidate's own
+    values.
+
+    The same lesson as the CCR sweep, learned a second time.  A
+    conditional FPU instruction reads N, Z and NAN; a nonaware predicate
+    on a NaN also *writes* the FPSR — BSUN and IOP — and nothing else
+    about it moves.  With a baseline FPSR of zero the write never
+    happens, `fpsr` never enters the watch set, and a random probe of a
+    32-bit register lands on the one combination that shows the write
+    a fraction of the time.  `fbnlt.w` with displacement 0 shipped that
+    way: same `pc` either way, a write that only a NaN provokes, and no
+    `fpsr` in `initial` — so a runner that randomized it failed a
+    correct implementation.
+
+    Reported through the CCR sweep's result type so the same two
+    reductions apply: what the other combinations wrote completes the
+    watch set, and against that watch set a difference between any two
+    combinations makes `fpsr` an input.
+    """
+    if present is not None and "fpsr" not in present:
+        return CcrSweep(["fpsr"], {}, False, 0)
+    base = initial.regs.get("fpsr", 0) & ~FPCC_MASK
+    results: dict[int, StepResult] = {}
+    steps = 0
+    for combo in range(16):
+        probe = initial.copy()
+        probe.regs["fpsr"] = base | (combo << FPCC_SHIFT)
+        steps += 1
+        try:
+            results[combo] = harness.step(probe, opcode)
+        except FootprintOverflow:
+            return CcrSweep(["fpsr"], results, True, steps)
+    return CcrSweep(["fpsr"], results, False, steps)
+
+
+def fpcc_reads_from(sweep: CcrSweep, watch: set[str] | frozenset[str]) -> set[str]:
+    """`{"fpsr"}` if any two settings of the condition codes differ in
+    outcome, else nothing.  The element is one register, so the answer
+    is one name; which of the four bits mattered is not the vector's
+    business."""
+    if sweep.overflowed:
+        return {"fpsr"}
+    watch = frozenset(watch)
+    outcomes = {observable(r, watch) for r in sweep.results.values()}
+    return {"fpsr"} if len(outcomes) > 1 else set()
+
+
 #: FPCR's mode field: rounding precision in bits 7..6 and rounding mode
 #: in 5..4 [FPU 3.5].  Sixteen combinations, and they change the
 #: *result* rather than a status bit.
@@ -801,6 +859,8 @@ def analyze(harness: Harness, initial: State, opcode: bytes, seed: int = 0,
     # saw written on the other paths belongs in the watch set first.
     sweep = ccr_sweep(harness, pinned, opcode, present=present)
     writes |= ccr_writes_from(sweep, baseline)
+    fp_sweep = fpcc_sweep(harness, pinned, opcode, present=present)
+    writes |= ccr_writes_from(fp_sweep, baseline)
     # `pc` is a write of every instruction and is listed in `final`
     # unconditionally, so it is watched unconditionally too.  A branch to
     # itself leaves `pc` unchanged, and the change-set alone would then
@@ -813,7 +873,8 @@ def analyze(harness: Harness, initial: State, opcode: bytes, seed: int = 0,
     reads, probe_steps, inconclusive = rs.reads, rs.probe_steps, list(rs.inconclusive)
 
     reads |= ccr_reads_from(sweep, writes)
-    probe_steps += sweep.steps
+    reads |= fpcc_reads_from(fp_sweep, writes)
+    probe_steps += sweep.steps + fp_sweep.steps
 
     # The bounds pass: every value the instruction read, against every
     # element not already known to be read.  Wide elements only — a

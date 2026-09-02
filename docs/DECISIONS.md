@@ -264,6 +264,22 @@ each element visiting a few consecutive rungs chosen by a per-name offset, so
 a value being in the probe set does not mean the value is ever tried. When
 the answer must not depend on a draw, the probe must not be a draw.
 
+A fifth case arrived from outside, when an independent emulator replayed the
+tier. Two shapes of conditional instruction had shipped without the flag they
+depend on: a `bvs.s` that branches to *itself*, so the taken path leaves `pc`
+unchanged, and a `dbne` whose two paths reach the same `pc` and differ only in
+whether the count register was decremented. Both were invisible for the same
+reason: probing compares only the elements in the watch set, the watch set
+was the harness change-set, and neither `pc` (unchanged when taken) nor the
+count register (unchanged when the condition held) was in it. The exhaustive
+sweep ran, and compared two identical outcomes. So the sweep now runs
+*first*, and what its other combinations wrote completes the watch set before
+any read-set is derived — and `pc` is watched unconditionally, since it is
+listed in `final` unconditionally. The FPU's condition codes then got the
+same treatment for the same reason: `fbnlt.w` with displacement 0 reaches
+the same `pc` either way and writes the FPSR only on a NaN, and sixteen
+combinations of N, Z, I and NAN settle it where random 32-bit draws did not.
+
 **The general rule all five cases teach:** where an instruction's dependence
 on an input is *conditional on a value*, sampling the input is not enough.
 Where the behaviourally distinct space is small — five condition-code bits,

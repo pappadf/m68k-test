@@ -117,8 +117,12 @@ class TestUndefinedInteraction(unittest.TestCase):
         self.assertEqual(v["final"]["mem"],
                          [{"addr": "0x00007FFA", "bytes": "27"},
                           {"addr": "0x00007FFC", "bytes": "00001002"}])
-        # The write-set still records the whole run, informatively.
-        self.assertIn("mem:0x00007FFA+6", v["writes"])
+        # The write-set names the stated pieces and the undefined byte:
+        # every element in `final` is a listed write, and the byte was
+        # written too.
+        for elem in ("mem:0x00007FFA+1", "mem:0x00007FFB+1", "mem:0x00007FFC+4"):
+            self.assertIn(elem, v["writes"])
+        self.assertNotIn("mem:0x00007FFA+6", v["writes"])
 
     def test_undefined_need_not_be_written(self):
         # The model's placeholder for several undefined flags is "leave

@@ -179,6 +179,37 @@ def build_state(rng: random.Random, cpu: str, fpu: str, seed: int) -> State:
     return s
 
 
+#: The BCD instructions, and the byte offset their memory form reads
+#: through -(An): one byte back, or two back through A7, which the
+#: architecture keeps word-aligned [PRM 2.2.5].
+BCD_MNEMONICS = ("abcd", "sbcd", "nbcd")
+
+
+def place_bcd_operands(rng: random.Random, s: State) -> None:
+    """Give a BCD candidate operands that are mostly BCD.
+
+    A random byte is a valid packed-BCD byte less than half the time, so
+    two random operands are both valid about one time in six — and a
+    vector with an invalid digit asserts nothing, since the result is
+    outside the instruction's definition and marked undefined.  The
+    corner library has had BCD operands from the start; this puts them
+    where the register form and the -(An) form will find them, valid
+    digits most of the time and the invalid patterns now and then, so
+    that the undefined marking is exercised without owning the file.
+    """
+    valid = [b for b in intvals.BCD_OPERANDS if (b & 0xF) <= 9 and (b >> 4) <= 9]
+    def draw() -> int:
+        pool = valid if rng.random() < 0.85 else intvals.BCD_OPERANDS
+        return rng.choice(pool)
+    for n in range(8):
+        s.set(f"d{n}", (s.regs[f"d{n}"] & 0xFFFFFF00) | draw())
+    for n in range(7):
+        addr = (s.regs[f"a{n}"] - 1) & 0xFFFFFFFF
+        if VECTOR_TABLE_END <= addr < WINDOW_BASE + WINDOW_SIZE:
+            s.write_bytes(addr, bytes([draw()]))
+    s.write_bytes(STACK_TOP - 2, bytes([draw()]))
+
+
 def _recover(h: Harness, drops: Counter, mnemonic: str, exc: Exception) -> None:
     """Count a harness failure and, if the process died, replace it.
 
@@ -250,6 +281,8 @@ def generate_instruction(h: Harness, rng: random.Random, cpu: str, fpu: str,
 
         vseed = seed0 + attempt
         initial = build_state(rng, cpu, fpu, vseed)
+        if mnemonic in BCD_MNEMONICS:
+            place_bcd_operands(rng, initial)
         try:
             baseline = h.step(initial, opcode)
         except FootprintOverflow:
