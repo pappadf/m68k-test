@@ -26,7 +26,7 @@ convenience. Where the two ever disagree, DECISIONS.md §3 wins and this file
 is the bug.
 
 Every claim about family behavior in this document was verified against
-m68k-sail commit `21d46b9446426b5acf46849f8041ba7a4a19af27`
+m68k-sail commit `0b5a0b240f60f6a91e4dcceaeb9bd6a71ac51ae6`
 (`model/state.sail`, `model/mem.sail`, `model/step.sail`,
 `model/exceptions.sail`, `model/api.sail`, `model/choices.sail`).
 

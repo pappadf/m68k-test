@@ -6,7 +6,7 @@ harness, the reference runner and the generator all share. Everything here is
 binding: if you are implementing any component, these names and formats are
 the interface.
 
-Verified against m68k-sail commit `21d46b9446426b5acf46849f8041ba7a4a19af27`
+Verified against m68k-sail commit `0b5a0b240f60f6a91e4dcceaeb9bd6a71ac51ae6`
 with Sail 0.20.2 (model typechecks; 117 instruction forms; the embeddable C
 model builds).
 

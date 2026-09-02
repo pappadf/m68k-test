@@ -5,7 +5,7 @@ vocabulary of docs/DECISIONS.md §3.  The harness (harness/src/state.c),
 the reference runner, the spec and this generator all speak it, and
 nothing may add a name without changing that document first.
 
-Verified against m68k-sail commit 21d46b9 (model/state.sail,
+Verified against m68k-sail commit 0b5a0b2 (model/state.sail,
 model/api.sail, model/mem.sail, model/step.sail).
 """
 
